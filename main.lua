@@ -1,301 +1,204 @@
--- TAM OYUN HARİTA KOPYALAMA SİSTEMİ
--- Bu script workspace'teki HER ŞEYİ kopyalar
+-- XENO EXECUTOR İÇİN HARİTA KAYDETME SCRIPTİ
+-- Bu script haritayı RBXLX formatında Xeno'nun workspace klasörüne kaydeder
 
 local HttpService = game:GetService("HttpService")
-local ServerStorage = game:GetService("ServerStorage")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 
-local MapCopier = {}
-
--- Ana kopyalama fonksiyonu
-function MapCopier.CopyEverything()
-    local mapData = {
-        Parts = {},
-        Models = {},
-        Scripts = {},
-        Meshes = {},
-        Textures = {},
-        Sounds = {},
-        UIs = {},
-        Lights = {},
-        Effects = {},
-        Constraints = {},
-        Joints = {},
-        Terrain = {},
-        Settings = {}
+local function serializeInstance(instance, depth)
+    depth = depth or 0
+    local indent = string.rep("  ", depth)
+    local lines = {}
+    
+    -- Temel özellikleri al
+    local className = instance.ClassName
+    local name = instance.Name
+    
+    table.insert(lines, indent .. "<Item class=\"" .. className .. "\" referent=\"" .. instance:GetDebugId() .. "\">")
+    
+    -- Properties
+    table.insert(lines, indent .. "  <Properties>")
+    
+    local importantProps = {
+        "Name", "Position", "Size", "Color", "Material", "Transparency",
+        "Anchored", "CanCollide", "Reflectance", "CFrame", "Rotation",
+        "MeshId", "TextureID", "Shape", "TopSurface", "BottomSurface"
     }
     
-    -- Workspace'teki her şeyi tara
-    for _, descendant in pairs(workspace:GetDescendants()) do
-        
-        -- Parçaları kopyala
-        if descendant:IsA("BasePart") then
-            local partData = {
-                Name = descendant.Name,
-                ClassName = descendant.ClassName,
-                Position = {descendant.Position.X, descendant.Position.Y, descendant.Position.Z},
-                Size = {descendant.Size.X, descendant.Size.Y, descendant.Size.Z},
-                Rotation = {descendant.Rotation.X, descendant.Rotation.Y, descendant.Rotation.Z},
-                Color = descendant.Color,
-                Material = descendant.Material,
-                Transparency = descendant.Transparency,
-                Reflectance = descendant.Reflectance,
-                Anchored = descendant.Anchored,
-                CanCollide = descendant.CanCollide,
-                Massless = descendant.Massless,
-                CustomPhysicalProperties = descendant.CustomPhysicalProperties,
-                Shape = descendant.Shape
-            }
-            
-            -- Mesh varsa ekle
-            if descendant:IsA("MeshPart") then
-                partData.MeshId = descendant.MeshId
-                partData.TextureID = descendant.TextureID
-            end
-            
-            -- Neon varsa ekle
-            if descendant:IsA("Part") and descendant:FindFirstChild("Neon") then
-                partData.NeonColor = descendant.Neon.Color
-                partData.NeonEnabled = descendant.Neon.Enabled
-            end
-            
-            table.insert(mapData.Parts, partData)
-        end
-        
-        -- Modelleri kopyala
-        if descendant:IsA("Model") then
-            local modelData = {
-                Name = descendant.Name,
-                PrimaryPart = descendant.PrimaryPart and descendant.PrimaryPart.Name or nil,
-                WorldPivot = descendant.WorldPivot
-            }
-            table.insert(mapData.Models, modelData)
-        end
-        
-        -- Scriptleri kopyala
-        if descendant:IsA("Script") or descendant:IsA("LocalScript") or descendant:IsA("ModuleScript") then
-            local scriptData = {
-                Name = descendant.Name,
-                ClassName = descendant.ClassName,
-                Source = descendant.Source,
-                Disabled = descendant.Disabled,
-                RunContext = descendant:IsA("Script") and descendant.RunContext or nil
-            }
-            table.insert(mapData.Scripts, scriptData)
-        end
-        
-        -- Sesleri kopyala
-        if descendant:IsA("Sound") then
-            local soundData = {
-                Name = descendant.Name,
-                SoundId = descendant.SoundId,
-                Volume = descendant.Volume,
-                Pitch = descendant.Pitch,
-                Looped = descendant.Looped,
-                PlaybackSpeed = descendant.PlaybackSpeed,
-                TimePosition = descendant.TimePosition
-            }
-            table.insert(mapData.Sounds, soundData)
-        end
-        
-        -- Işıkları kopyala
-        if descendant:IsA("Light") then
-            local lightData = {
-                Name = descendant.Name,
-                ClassName = descendant.ClassName,
-                Color = descendant.Color,
-                Brightness = descendant.Brightness,
-                Range = descendant.Range,
-                Angle = descendant:IsA("SpotLight") and descendant.Angle or nil,
-                Face = descendant:IsA("SurfaceLight") and descendant.Face or nil,
-                Shadows = descendant.Shadows
-            }
-            table.insert(mapData.Lights, lightData)
-        end
-        
-        -- Efektleri kopyala
-        if descendant:IsA("ParticleEmitter") or descendant:IsA("Beam") or descendant:IsA("Trail") or descendant:IsA("Fire") or descendant:IsA("Smoke") or descendant:IsA("Sparkles") then
-            local effectData = {
-                Name = descendant.Name,
-                ClassName = descendant.ClassName,
-                Parent = descendant.Parent.Name,
-                Properties = {}
-            }
-            
-            for prop, value in pairs(descendant:GetProperties()) do
-                if typeof(value) == "string" or typeof(value) == "number" or typeof(value) == "boolean" then
-                    effectData.Properties[prop] = value
+    for _, propName in ipairs(importantProps) do
+        pcall(function()
+            local propValue = instance[propName]
+            if propValue ~= nil then
+                local propType = typeof(propValue)
+                
+                if propType == "string" then
+                    table.insert(lines, indent .. "    <string name=\"" .. propName .. "\">" .. tostring(propValue) .. "</string>")
+                elseif propType == "number" then
+                    table.insert(lines, indent .. "    <float name=\"" .. propName .. "\">" .. tostring(propValue) .. "</float>")
+                elseif propType == "boolean" then
+                    table.insert(lines, indent .. "    <bool name=\"" .. propName .. "\">" .. tostring(propValue) .. "</bool>")
+                elseif propType == "Vector3" then
+                    table.insert(lines, indent .. "    <Vector3 name=\"" .. propName .. "\">")
+                    table.insert(lines, indent .. "      <X>" .. propValue.X .. "</X>")
+                    table.insert(lines, indent .. "      <Y>" .. propValue.Y .. "</Y>")
+                    table.insert(lines, indent .. "      <Z>" .. propValue.Z .. "</Z>")
+                    table.insert(lines, indent .. "    </Vector3>")
+                elseif propType == "Color3" then
+                    table.insert(lines, indent .. "    <Color3 name=\"" .. propName .. "\">" .. tostring(propValue) .. "</Color3>")
+                elseif propType == "BrickColor" then
+                    table.insert(lines, indent .. "    <int name=\"" .. propName .. "\">" .. propValue.Number .. "</int>")
+                elseif propType == "CFrame" then
+                    local x, y, z = propValue:GetComponents()
+                    table.insert(lines, indent .. "    <CoordinateFrame name=\"" .. propName .. "\">")
+                    table.insert(lines, indent .. "      <X>" .. x .. "</X>")
+                    table.insert(lines, indent .. "      <Y>" .. y .. "</Y>")
+                    table.insert(lines, indent .. "      <Z>" .. z .. "</Z>")
+                    table.insert(lines, indent .. "      <R00>" .. propValue.RightVector.X .. "</R00>")
+                    table.insert(lines, indent .. "      <R01>" .. propValue.RightVector.Y .. "</R01>")
+                    table.insert(lines, indent .. "      <R02>" .. propValue.RightVector.Z .. "</R02>")
+                    table.insert(lines, indent .. "      <R10>" .. propValue.UpVector.X .. "</R10>")
+                    table.insert(lines, indent .. "      <R11>" .. propValue.UpVector.Y .. "</R11>")
+                    table.insert(lines, indent .. "      <R12>" .. propValue.UpVector.Z .. "</R12>")
+                    table.insert(lines, indent .. "      <R20>" .. propValue.LookVector.X .. "</R20>")
+                    table.insert(lines, indent .. "      <R21>" .. propValue.LookVector.Y .. "</R21>")
+                    table.insert(lines, indent .. "      <R22>" .. propValue.LookVector.Z .. "</R22>")
+                    table.insert(lines, indent .. "    </CoordinateFrame>")
                 end
             end
-            
-            table.insert(mapData.Effects, effectData)
-        end
-        
-        -- UI elementlerini kopyala
-        if descendant:IsA("ScreenGui") or descendant:IsA("SurfaceGui") or descendant:IsA("BillboardGui") then
-            local uiData = {
-                Name = descendant.Name,
-                ClassName = descendant.ClassName,
-                Parent = descendant.Parent.Name,
-                Properties = {}
-            }
-            
-            for prop, value in pairs(descendant:GetProperties()) do
-                if typeof(value) == "string" or typeof(value) == "number" or typeof(value) == "boolean" then
-                    uiData.Properties[prop] = value
-                end
+        end)
+    end
+    
+    table.insert(lines, indent .. "  </Properties>")
+    
+    -- Children
+    if #instance:GetChildren() > 0 then
+        for _, child in ipairs(instance:GetChildren()) do
+            local childLines = serializeInstance(child, depth + 1)
+            for _, line in ipairs(childLines) do
+                table.insert(lines, line)
             end
-            
-            table.insert(mapData.UIs, uiData)
-        end
-        
-        -- Jointleri kopyala
-        if descendant:IsA("JointInstance") then
-            local jointData = {
-                Name = descendant.Name,
-                ClassName = descendant.ClassName,
-                Part0 = descendant.Part0 and descendant.Part0.Name or nil,
-                Part1 = descendant.Part1 and descendant.Part1.Name or nil,
-                C0 = descendant.C0,
-                C1 = descendant.C1
-            }
-            table.insert(mapData.Joints, jointData)
-        end
-        
-        -- Constraintleri kopyala
-        if descendant:IsA("Constraint") then
-            local constraintData = {
-                Name = descendant.Name,
-                ClassName = descendant.ClassName,
-                Attachment0 = descendant.Attachment0 and descendant.Attachment0.Name or nil,
-                Attachment1 = descendant.Attachment1 and descendant.Attachment1.Name or nil,
-                Enabled = descendant.Enabled
-            }
-            table.insert(mapData.Constraints, constraintData)
         end
     end
     
-    -- Terrain kopyala
-    if workspace.Terrain then
-        local terrainRegion = workspace.Terrain:CopyRegion(workspace.Terrain.MaxExtents)
-        mapData.Terrain = terrainRegion
-    end
+    table.insert(lines, indent .. "</Item>")
     
-    return mapData
+    return lines
 end
 
--- Kopyalanan haritayı yükleme fonksiyonu
-function MapCopier.LoadMap(mapData, targetParent)
-    targetParent = targetParent or workspace
+local function saveMapAsRBXLX()
+    print("Harita kaydediliyor...")
     
-    local newMap = Instance.new("Folder")
-    newMap.Name = "KopyalananHarita_" .. os.time()
-    newMap.Parent = targetParent
+    local allLines = {}
+    table.insert(allLines, "<roblox xmlns:xmime=\"http://www.w3.org/2005/05/xmlmime\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"http://www.roblox.com/roblox.xsd\" version=\"4\">")
+    table.insert(allLines, "  <External>null</External>")
+    table.insert(allLines, "  <External>nil</External>")
+    table.insert(allLines, "  <Item class=\"Workspace\" referent=\"workspace\">")
+    table.insert(allLines, "    <Properties>")
+    table.insert(allLines, "      <string name=\"Name\">Workspace</string>")
+    table.insert(allLines, "    </Properties>")
     
-    -- Parçaları oluştur
-    for _, partData in ipairs(mapData.Parts) do
-        local newPart = Instance.new(partData.ClassName)
-        newPart.Name = partData.Name
-        newPart.Position = Vector3.new(partData.Position[1], partData.Position[2], partData.Position[3])
-        newPart.Size = Vector3.new(partData.Size[1], partData.Size[2], partData.Size[3])
-        newPart.Rotation = Vector3.new(partData.Rotation[1], partData.Rotation[2], partData.Rotation[3])
-        newPart.Color = partData.Color
-        newPart.Material = partData.Material
-        newPart.Transparency = partData.Transparency
-        newPart.Reflectance = partData.Reflectance
-        newPart.Anchored = partData.Anchored
-        newPart.CanCollide = partData.CanCollide
-        newPart.Massless = partData.Massless
+    -- Workspace'teki her şeyi kopyala
+    for _, child in ipairs(workspace:GetChildren()) do
+        if child.Name ~= "Terrain" then -- Terrain ayrı işlenir
+            local childLines = serializeInstance(child, 2)
+            for _, line in ipairs(childLines) do
+                table.insert(allLines, line)
+            end
+        end
+    end
+    
+    table.insert(allLines, "  </Item>")
+    table.insert(allLines, "</roblox>")
+    
+    local rbxlxContent = table.concat(allLines, "\n")
+    
+    -- Xeno'nun workspace klasörüne kaydet
+    local success, result = pcall(function()
+        -- Xeno executor'un dosya yazma fonksiyonu (genellikle writefile olarak adlandırılır)
+        if writefile then
+            writefile("workspace/Map_" .. os.time() .. ".rbxlx", rbxlxContent)
+            return true
+        else
+            -- Alternatif: clipboard'a kopyala
+            setclipboard(rbxlxContent)
+            return false
+        end
+    end)
+    
+    if success and result then
+        print("✅ Harita başarıyla kaydedildi!")
+        print("📁 Dosya: workspace/Map_" .. os.time() .. ".rbxlx")
+        print("💡 Xeno'nun workspace klasörüne bakın")
+    elseif success and not result then
+        print("📋 writefile fonksiyonu bulunamadı, RBXLX içeriği panoya kopyalandı")
+        print("💡 Not defterine yapıştırıp .rbxlx olarak kaydedebilirsiniz")
+    else
+        print("❌ Kaydetme hatası: " .. tostring(result))
+    end
+end
+
+-- Ana fonksiyonu çağır
+saveMapAsRBXLX()
+
+-- Daha detaylı kopyalama için alternatif
+local function saveEverythingAsRBXLX()
+    print("Detaylı harita kaydediliyor...")
+    
+    local allLines = {}
+    table.insert(allLines, "<roblox xmlns:xmime=\"http://www.w3.org/2005/05/xmlmime\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"http://www.roblox.com/roblox.xsd\" version=\"4\">")
+    
+    -- Her şeyi kopyala
+    local function copyAll(instance, parentLines)
+        local lines = {}
+        table.insert(lines, "<Item class=\"" .. instance.ClassName .. "\">")
+        table.insert(lines, "  <Properties>")
         
-        if partData.MeshId and newPart:IsA("MeshPart") then
-            newPart.MeshId = partData.MeshId
-            newPart.TextureID = partData.TextureID
-        end
-        
-        newPart.Parent = newMap
-    end
-    
-    -- Scriptleri oluştur
-    for _, scriptData in ipairs(mapData.Scripts) do
-        local newScript = Instance.new(scriptData.ClassName)
-        newScript.Name = scriptData.Name
-        newScript.Source = scriptData.Source
-        newScript.Disabled = scriptData.Disabled
-        if scriptData.RunContext and newScript:IsA("Script") then
-            newScript.RunContext = scriptData.RunContext
-        end
-        newScript.Parent = newMap
-    end
-    
-    -- Sesleri oluştur
-    for _, soundData in ipairs(mapData.Sounds) do
-        local newSound = Instance.new("Sound")
-        newSound.Name = soundData.Name
-        newSound.SoundId = soundData.SoundId
-        newSound.Volume = soundData.Volume
-        newSound.Pitch = soundData.Pitch
-        newSound.Looped = soundData.Looped
-        newSound.PlaybackSpeed = soundData.PlaybackSpeed
-        newSound.Parent = newMap
-    end
-    
-    -- Işıkları oluştur
-    for _, lightData in ipairs(mapData.Lights) do
-        local newLight = Instance.new(lightData.ClassName)
-        newLight.Name = lightData.Name
-        newLight.Color = lightData.Color
-        newLight.Brightness = lightData.Brightness
-        newLight.Range = lightData.Range
-        newLight.Shadows = lightData.Shadows
-        if lightData.Angle and newLight:IsA("SpotLight") then
-            newLight.Angle = lightData.Angle
-        end
-        if lightData.Face and newLight:IsA("SurfaceLight") then
-            newLight.Face = lightData.Face
-        end
-        newLight.Parent = newMap
-    end
-    
-    -- Efektleri oluştur
-    for _, effectData in ipairs(mapData.Effects) do
-        local newEffect = Instance.new(effectData.ClassName)
-        newEffect.Name = effectData.Name
-        for prop, value in pairs(effectData.Properties) do
+        -- Tüm özellikleri kopyala
+        for propName, propValue in pairs(instance:GetProperties()) do
             pcall(function()
-                newEffect[prop] = value
+                local propType = typeof(propValue)
+                if propType == "string" then
+                    table.insert(lines, "    <string name=\"" .. propName .. "\">" .. tostring(propValue) .. "</string>")
+                elseif propType == "number" then
+                    table.insert(lines, "    <float name=\"" .. propName .. "\">" .. tostring(propValue) .. "</float>")
+                elseif propType == "boolean" then
+                    table.insert(lines, "    <bool name=\"" .. propName .. "\">" .. tostring(propValue) .. "</bool>")
+                end
             end)
         end
-        newEffect.Parent = newMap
+        
+        table.insert(lines, "  </Properties>")
+        
+        for _, child in ipairs(instance:GetChildren()) do
+            local childLines = copyAll(child, lines)
+            for _, line in ipairs(childLines) do
+                table.insert(lines, line)
+            end
+        end
+        
+        table.insert(lines, "</Item>")
+        return lines
     end
     
-    print("Harita başarıyla kopyalandı ve yüklendi!")
-    return newMap
+    -- Workspace'i kopyala
+    local workspaceLines = copyAll(workspace, allLines)
+    for _, line in ipairs(workspaceLines) do
+        table.insert(allLines, line)
+    end
+    
+    table.insert(allLines, "</roblox>")
+    
+    local rbxlxContent = table.concat(allLines, "\n")
+    
+    -- Dosyaya kaydet
+    pcall(function()
+        if writefile then
+            writefile("workspace/FullMap_" .. os.time() .. ".rbxlx", rbxlxContent)
+            print("✅ Tam harita kaydedildi!")
+        else
+            print("⚠️ writefile bulunamadı")
+        end
+    end)
 end
 
--- Ana kopyalama ve kaydetme fonksiyonu
-function MapCopier.SaveToServer()
-    local mapData = MapCopier.CopyEverything()
-    
-    -- JSON olarak kaydet
-    local jsonData = HttpService:JSONEncode(mapData)
-    
-    local dataStore = Instance.new("StringValue")
-    dataStore.Name = "MapData_" .. os.time()
-    dataStore.Value = jsonData
-    dataStore.Parent = ServerStorage
-    
-    print("Harita verisi ServerStorage'a kaydedildi!")
-    return dataStore
-end
-
--- Anında kopyalama fonksiyonu
-function MapCopier.InstantCopy()
-    local mapData = MapCopier.CopyEverything()
-    return MapCopier.LoadMap(mapData)
-end
-
--- Scripti çalıştır
-MapCopier.InstantCopy()
--- MapCopier.SaveToServer() -- İsterseniz bu satırı açın
-
-return MapCopier
+-- İsterseniz detaylı versiyonu çalıştırın
+-- saveEverythingAsRBXLX()
